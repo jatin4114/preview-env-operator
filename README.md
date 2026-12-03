@@ -1,0 +1,33 @@
+# preview-env-operator
+
+A Kubernetes operator that spins up short-lived **preview environments** for a
+branch or pull request, and tears them down again when they expire.
+
+> Work in progress. I'm building this to learn how controllers and operators
+> work under the hood — expect things to move around.
+
+## Idea
+
+```yaml
+apiVersion: preview.jatin4114.github.io/v1alpha1
+kind: PreviewEnvironment
+metadata:
+  name: pr-42
+spec:
+  image: ghcr.io/example/app:pr-42
+  port: 8080
+  ttl: 24h
+```
+
+The operator should turn that into an isolated namespace with a Deployment,
+Service and Ingress, copy in the shared secrets the app needs, and delete the
+whole thing once the TTL runs out.
+
+## Status
+
+- [ ] Project skeleton
+- [ ] `PreviewEnvironment` CRD
+- [ ] Reconcile Namespace / Deployment / Service
+- [ ] Ingress + TTL based cleanup
+- [ ] Secret sync into preview namespaces
+- [ ] Tests, CI, Helm chart
