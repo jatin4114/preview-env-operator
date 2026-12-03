@@ -25,7 +25,7 @@ whole thing once the TTL runs out.
 
 ## Status
 
-- [ ] Project skeleton
+- [x] Project skeleton (controller-runtime manager, health probes, Makefile, Dockerfile)
 - [ ] `PreviewEnvironment` CRD
 - [ ] Reconcile Namespace / Deployment / Service
 - [ ] Ingress + TTL based cleanup
