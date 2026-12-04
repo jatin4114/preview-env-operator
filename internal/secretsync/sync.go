@@ -1,11 +1,10 @@
 package secretsync
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"maps"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -23,6 +22,8 @@ const (
 	// SourceLabel is put on every copy and names the namespace it came from.
 	// Secrets without it are never overwritten.
 	SourceLabel = "preview.jatin4114.github.io/synced-from"
+	// SyncedAtAnnotation records on a copy when it was last synced.
+	SyncedAtAnnotation = "preview.jatin4114.github.io/synced-at"
 )
 
 // sync brings the copies of one shared Secret in line with its source.
@@ -86,12 +87,11 @@ func (c *Controller) applyCopy(ctx context.Context, source *corev1.Secret, names
 	case existing.Labels[SourceLabel] != source.Namespace:
 		logger.Info("leaving existing secret alone, it is not a copy of ours")
 		return nil
-	case maps.EqualFunc(existing.Data, source.Data, bytes.Equal):
-		return nil
 	}
 
 	updated := existing.DeepCopy()
 	updated.Data = source.DeepCopy().Data
+	metav1.SetMetaDataAnnotation(&updated.ObjectMeta, SyncedAtAnnotation, syncTime())
 	if _, err := client.Update(ctx, updated, metav1.UpdateOptions{}); err != nil {
 		return fmt.Errorf("updating secret %s/%s: %w", namespace, source.Name, err)
 	}
@@ -107,8 +107,15 @@ func newCopy(source *corev1.Secret, namespace string) *corev1.Secret {
 			Name:      source.Name,
 			Namespace: namespace,
 			Labels:    map[string]string{SourceLabel: source.Namespace},
+			Annotations: map[string]string{
+				SyncedAtAnnotation: syncTime(),
+			},
 		},
 		Type: source.Type,
 		Data: source.DeepCopy().Data,
 	}
+}
+
+func syncTime() string {
+	return time.Now().UTC().Format(time.RFC3339Nano)
 }

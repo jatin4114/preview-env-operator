@@ -40,7 +40,9 @@ kubectl label namespace pr-42 preview.jatin4114.github.io/inject-secrets=true
 ```
 
 Copies are labelled `preview.jatin4114.github.io/synced-from`. A Secret that
-already exists without that label is never overwritten.
+already exists without that label is never overwritten. Hand edits to a copy
+are reverted, and `preview.jatin4114.github.io/synced-at` shows when it was last
+synced.
 
 ## Status
 

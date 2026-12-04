@@ -135,9 +135,9 @@ func (c *Controller) enqueueSecret(obj any) {
 		utilruntime.HandleError(fmt.Errorf("getting name of %T: %w", obj, err))
 		return
 	}
-	if key.Namespace == c.sourceNamespace {
-		c.queue.Add(key.Name)
-	}
+	// Copies share their source's name, so a change in any namespace leads
+	// back to the right source.
+	c.queue.Add(key.Name)
 }
 
 func (c *Controller) enqueueSourceSecrets() {
