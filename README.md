@@ -41,8 +41,9 @@ kubectl label namespace pr-42 preview.jatin4114.github.io/inject-secrets=true
 
 Copies are labelled `preview.jatin4114.github.io/synced-from`. A Secret that
 already exists without that label is never overwritten. Hand edits to a copy
-are reverted, and `preview.jatin4114.github.io/synced-at` shows when it was last
-synced.
+are reverted, and `preview.jatin4114.github.io/synced-at` shows when its data was
+last written. Copies are deleted when the source is deleted or loses its
+annotation, or when the namespace opts out.
 
 ## Status
 
@@ -50,5 +51,5 @@ synced.
 - [ ] `PreviewEnvironment` CRD
 - [ ] Reconcile Namespace / Deployment / Service
 - [ ] Ingress + TTL based cleanup
-- [ ] Secret sync into preview namespaces
+- [x] Secret sync into opted-in namespaces (plain client-go for now)
 - [ ] Tests, CI, Helm chart

@@ -23,8 +23,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
-const resyncPeriod = 10 * time.Minute
-
 // Controller keeps copies of shared Secrets up to date. The workqueue holds
 // Secret names: a source Secret and all of its copies share one name.
 type Controller struct {
@@ -40,7 +38,8 @@ type Controller struct {
 // NewController returns a Controller that shares Secrets found in
 // sourceNamespace. Call Start to run it.
 func NewController(client kubernetes.Interface, sourceNamespace string) (*Controller, error) {
-	factory := informers.NewSharedInformerFactory(client, resyncPeriod)
+	// No periodic resync: events and rate-limited retries cover every change.
+	factory := informers.NewSharedInformerFactory(client, 0)
 	secrets := factory.Core().V1().Secrets()
 	namespaces := factory.Core().V1().Namespaces()
 
@@ -58,18 +57,16 @@ func NewController(client kubernetes.Interface, sourceNamespace string) (*Contro
 
 	_, err := secrets.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc:    c.enqueueSecret,
-		UpdateFunc: func(_, obj any) { c.enqueueSecret(obj) },
+		UpdateFunc: c.secretUpdated,
 		DeleteFunc: c.enqueueSecret,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("watching secrets: %w", err)
 	}
 
-	// A namespace can opt in at any time, so every namespace change means the
-	// shared Secrets have to be looked at again.
 	_, err = namespaces.Informer().AddEventHandler(cache.ResourceEventHandlerFuncs{
-		AddFunc:    func(any) { c.enqueueSourceSecrets() },
-		UpdateFunc: func(_, _ any) { c.enqueueSourceSecrets() },
+		AddFunc:    c.namespaceAdded,
+		UpdateFunc: c.namespaceUpdated,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("watching namespaces: %w", err)
@@ -129,28 +126,78 @@ func (c *Controller) processNextItem(ctx context.Context) bool {
 	return true
 }
 
+// enqueueSecret queues the name of a shared Secret or of one of our copies.
+// All other Secrets in the cluster are none of our business.
 func (c *Controller) enqueueSecret(obj any) {
-	key, err := cache.DeletionHandlingObjectToName(obj)
-	if err != nil {
-		utilruntime.HandleError(fmt.Errorf("getting name of %T: %w", obj, err))
+	if tombstone, ok := obj.(cache.DeletedFinalStateUnknown); ok {
+		obj = tombstone.Obj
+	}
+	secret, ok := obj.(*corev1.Secret)
+	if !ok {
+		utilruntime.HandleError(fmt.Errorf("expected a Secret, got %T", obj))
 		return
 	}
-	// Copies share their source's name, so a change in any namespace leads
-	// back to the right source.
-	c.queue.Add(key.Name)
+	if c.relevant(secret) {
+		c.queue.Add(secret.Name)
+	}
 }
 
-func (c *Controller) enqueueSourceSecrets() {
+func (c *Controller) secretUpdated(oldObj, newObj any) {
+	oldSecret, oldOK := oldObj.(*corev1.Secret)
+	newSecret, newOK := newObj.(*corev1.Secret)
+	if !oldOK || !newOK {
+		utilruntime.HandleError(fmt.Errorf("expected Secrets, got %T and %T", oldObj, newObj))
+		return
+	}
+	// A relist replays objects that have not changed.
+	if oldSecret.ResourceVersion == newSecret.ResourceVersion {
+		return
+	}
+	// Check both versions: dropping the annotation or label matters too.
+	if c.relevant(oldSecret) || c.relevant(newSecret) {
+		c.queue.Add(newSecret.Name)
+	}
+}
+
+// relevant reports whether secret is a shared source or one of our copies.
+func (c *Controller) relevant(secret *corev1.Secret) bool {
+	if secret.Namespace == c.sourceNamespace {
+		return isShared(secret)
+	}
+	return secret.Labels[SourceLabel] == c.sourceNamespace
+}
+
+func (c *Controller) namespaceAdded(obj any) {
+	if ns, ok := obj.(*corev1.Namespace); ok && optedIn(ns) {
+		c.enqueueSharedSecrets()
+	}
+}
+
+func (c *Controller) namespaceUpdated(oldObj, newObj any) {
+	oldNS, oldOK := oldObj.(*corev1.Namespace)
+	newNS, newOK := newObj.(*corev1.Namespace)
+	if oldOK && newOK && optedIn(oldNS) != optedIn(newNS) {
+		c.enqueueSharedSecrets()
+	}
+}
+
+func (c *Controller) enqueueSharedSecrets() {
 	secrets, err := c.secrets.Secrets(c.sourceNamespace).List(labels.Everything())
 	if err != nil {
 		utilruntime.HandleError(fmt.Errorf("listing secrets in %s: %w", c.sourceNamespace, err))
 		return
 	}
 	for _, secret := range secrets {
-		c.queue.Add(secret.Name)
+		if isShared(secret) {
+			c.queue.Add(secret.Name)
+		}
 	}
 }
 
 func isShared(secret *corev1.Secret) bool {
 	return secret.Annotations[SyncAnnotation] == "true"
+}
+
+func optedIn(ns *corev1.Namespace) bool {
+	return ns.Labels[InjectLabel] == "true"
 }
