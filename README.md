@@ -23,6 +23,25 @@ The operator should turn that into an isolated namespace with a Deployment,
 Service and Ingress, copy in the shared secrets the app needs, and delete the
 whole thing once the TTL runs out.
 
+## Secret sync
+
+Preview apps usually need the same few credentials (a registry pull secret, a
+shared API key). Annotate a Secret in the source namespace
+(`--secret-source-namespace`, default `preview-secrets`):
+
+```sh
+kubectl -n preview-secrets annotate secret regcred preview.jatin4114.github.io/sync=true
+```
+
+and opt a namespace in to receive it:
+
+```sh
+kubectl label namespace pr-42 preview.jatin4114.github.io/inject-secrets=true
+```
+
+Copies are labelled `preview.jatin4114.github.io/synced-from`. A Secret that
+already exists without that label is never overwritten.
+
 ## Status
 
 - [x] Project skeleton (controller-runtime manager, health probes, Makefile, Dockerfile)

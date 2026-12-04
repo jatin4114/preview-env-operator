@@ -6,11 +6,14 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
+	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+
+	"github.com/jatin4114/preview-env-operator/internal/secretsync"
 )
 
 var (
@@ -27,11 +30,14 @@ func main() {
 		metricsAddr          string
 		probeAddr            string
 		enableLeaderElection bool
+		secretNamespace      string
 	)
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "The address the metrics endpoint binds to.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	flag.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election so only one manager is active at a time.")
+	flag.StringVar(&secretNamespace, "secret-source-namespace", "preview-secrets",
+		"The namespace holding the Secrets that are shared with preview environments.")
 
 	opts := zap.Options{Development: true}
 	opts.BindFlags(flag.CommandLine)
@@ -51,7 +57,20 @@ func main() {
 		os.Exit(1)
 	}
 
-	// TODO: register controllers here
+	clientset, err := kubernetes.NewForConfig(mgr.GetConfig())
+	if err != nil {
+		setupLog.Error(err, "unable to create clientset")
+		os.Exit(1)
+	}
+	secretSync, err := secretsync.NewController(clientset, secretNamespace)
+	if err != nil {
+		setupLog.Error(err, "unable to create secret sync controller")
+		os.Exit(1)
+	}
+	if err := mgr.Add(secretSync); err != nil {
+		setupLog.Error(err, "unable to add secret sync controller")
+		os.Exit(1)
+	}
 
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		setupLog.Error(err, "unable to set up health check")
