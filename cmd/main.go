@@ -13,6 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
+	previewv1alpha1 "github.com/jatin4114/preview-env-operator/api/v1alpha1"
 	"github.com/jatin4114/preview-env-operator/internal/secretsync"
 )
 
@@ -23,6 +24,7 @@ var (
 
 func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
+	utilruntime.Must(previewv1alpha1.AddToScheme(scheme))
 }
 
 func main() {

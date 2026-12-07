@@ -1,0 +1,89 @@
+package v1alpha1
+
+import (
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+// PreviewEnvironmentSpec describes the app to run in a preview environment.
+type PreviewEnvironmentSpec struct {
+	// Image is the container image to run, usually tagged with the branch or
+	// pull request it was built from.
+	Image string `json:"image"`
+
+	// Port is the port the container listens on.
+	Port int32 `json:"port"`
+
+	// TTL is how long the environment lives after it is created, as a Go
+	// duration string such as "24h". Unset means it lives until deleted.
+	// +optional
+	TTL string `json:"ttl,omitempty"`
+
+	// Env holds extra environment variables for the container.
+	// +optional
+	Env map[string]string `json:"env,omitempty"`
+}
+
+// Phase is a coarse summary of where a preview environment is in its life.
+type Phase string
+
+const (
+	PhasePending  Phase = "Pending"
+	PhaseReady    Phase = "Ready"
+	PhaseFailed   Phase = "Failed"
+	PhaseExpired  Phase = "Expired"
+	PhaseDeleting Phase = "Deleting"
+)
+
+// PreviewEnvironmentStatus is the observed state of a PreviewEnvironment.
+type PreviewEnvironmentStatus struct {
+	// Phase summarises the conditions below for humans.
+	// +optional
+	Phase Phase `json:"phase,omitempty"`
+
+	// Namespace is the namespace created for this environment.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+
+	// URL is where the environment can be reached once it is ready.
+	// +optional
+	URL string `json:"url,omitempty"`
+
+	// ExpiresAt is when the environment will be deleted, if it has a TTL.
+	// +optional
+	ExpiresAt *metav1.Time `json:"expiresAt,omitempty"`
+
+	// ObservedGeneration is the spec generation the status was computed from.
+	// +optional
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+
+	// Conditions hold the latest observations of the environment's state.
+	// +listType=map
+	// +listMapKey=type
+	// +optional
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
+}
+
+// PreviewEnvironment is a short-lived copy of an app, usually for one pull
+// request, running in a namespace of its own.
+// +kubebuilder:object:root=true
+// +kubebuilder:subresource:status
+// +kubebuilder:resource:shortName=pe
+type PreviewEnvironment struct {
+	metav1.TypeMeta   `json:",inline"`
+	metav1.ObjectMeta `json:"metadata,omitempty"`
+
+	Spec   PreviewEnvironmentSpec   `json:"spec"`
+	Status PreviewEnvironmentStatus `json:"status,omitempty"`
+}
+
+// PreviewEnvironmentList contains a list of PreviewEnvironment.
+// +kubebuilder:object:root=true
+type PreviewEnvironmentList struct {
+	metav1.TypeMeta `json:",inline"`
+	metav1.ListMeta `json:"metadata,omitempty"`
+	Items           []PreviewEnvironment `json:"items"`
+}
+
+func init() {
+	SchemeBuilder.Register(&PreviewEnvironment{}, &PreviewEnvironmentList{})
+}

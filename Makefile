@@ -1,9 +1,17 @@
 IMG ?= preview-env-operator:dev
 
+# Packages controller-gen reads. Listed one by one: a "./..." pattern trips
+# over directories that hold no Go files.
+API_PATHS ?= ./api/v1alpha1
+
 .PHONY: all
 all: build
 
 ##@ Development
+
+.PHONY: generate
+generate: controller-gen ## Generate DeepCopy methods for the API types.
+	$(CONTROLLER_GEN) object:headerFile="hack/boilerplate.go.txt" paths="$(API_PATHS)"
 
 .PHONY: fmt
 fmt: ## Run go fmt.
@@ -20,16 +28,30 @@ test: fmt vet ## Run unit tests.
 ##@ Build
 
 .PHONY: build
-build: fmt vet ## Build the manager binary.
+build: generate fmt vet ## Build the manager binary.
 	go build -o bin/manager ./cmd
 
 .PHONY: run
-run: fmt vet ## Run the manager against the cluster in your current kubeconfig.
+run: generate fmt vet ## Run the manager against the cluster in your current kubeconfig.
 	go run ./cmd
 
 .PHONY: docker-build
 docker-build: ## Build the manager image.
 	docker build -t $(IMG) .
+
+##@ Tools
+
+LOCALBIN ?= $(shell pwd)/bin
+$(LOCALBIN):
+	mkdir -p $(LOCALBIN)
+
+CONTROLLER_GEN ?= $(LOCALBIN)/controller-gen
+CONTROLLER_TOOLS_VERSION ?= v0.23.0
+
+.PHONY: controller-gen
+controller-gen: $(CONTROLLER_GEN) ## Install controller-gen into ./bin.
+$(CONTROLLER_GEN): | $(LOCALBIN)
+	GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-tools/cmd/controller-gen@$(CONTROLLER_TOOLS_VERSION)
 
 .PHONY: help
 help: ## Show this help.
