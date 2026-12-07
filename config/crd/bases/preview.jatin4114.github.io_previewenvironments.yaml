@@ -16,7 +16,24 @@ spec:
     singular: previewenvironment
   scope: Namespaced
   versions:
-  - name: v1alpha1
+  - additionalPrinterColumns:
+    - jsonPath: .spec.image
+      name: Image
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.url
+      name: URL
+      priority: 1
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    - jsonPath: .status.expiresAt
+      name: Expires
+      type: date
+    name: v1alpha1
     schema:
       openAPIV3Schema:
         description: |-
@@ -53,10 +70,13 @@ spec:
                 description: |-
                   Image is the container image to run, usually tagged with the branch or
                   pull request it was built from.
+                minLength: 1
                 type: string
               port:
                 description: Port is the port the container listens on.
                 format: int32
+                maximum: 65535
+                minimum: 1
                 type: integer
               ttl:
                 description: |-
@@ -146,6 +166,12 @@ spec:
                 type: integer
               phase:
                 description: Phase summarises the conditions below for humans.
+                enum:
+                - Pending
+                - Ready
+                - Failed
+                - Expired
+                - Deleting
                 type: string
               url:
                 description: URL is where the environment can be reached once it is

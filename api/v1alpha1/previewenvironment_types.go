@@ -8,9 +8,12 @@ import (
 type PreviewEnvironmentSpec struct {
 	// Image is the container image to run, usually tagged with the branch or
 	// pull request it was built from.
+	// +kubebuilder:validation:MinLength=1
 	Image string `json:"image"`
 
 	// Port is the port the container listens on.
+	// +kubebuilder:validation:Minimum=1
+	// +kubebuilder:validation:Maximum=65535
 	Port int32 `json:"port"`
 
 	// TTL is how long the environment lives after it is created, as a Go
@@ -24,6 +27,7 @@ type PreviewEnvironmentSpec struct {
 }
 
 // Phase is a coarse summary of where a preview environment is in its life.
+// +kubebuilder:validation:Enum=Pending;Ready;Failed;Expired;Deleting
 type Phase string
 
 const (
@@ -68,6 +72,11 @@ type PreviewEnvironmentStatus struct {
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:shortName=pe
+// +kubebuilder:printcolumn:name="Image",type=string,JSONPath=`.spec.image`
+// +kubebuilder:printcolumn:name="Phase",type=string,JSONPath=`.status.phase`
+// +kubebuilder:printcolumn:name="URL",type=string,JSONPath=`.status.url`,priority=1
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
+// +kubebuilder:printcolumn:name="Expires",type=date,JSONPath=`.status.expiresAt`
 type PreviewEnvironment struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
