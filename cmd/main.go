@@ -14,6 +14,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	previewv1alpha1 "github.com/jatin4114/preview-env-operator/api/v1alpha1"
+	"github.com/jatin4114/preview-env-operator/internal/controller"
 	"github.com/jatin4114/preview-env-operator/internal/secretsync"
 )
 
@@ -56,6 +57,14 @@ func main() {
 	})
 	if err != nil {
 		setupLog.Error(err, "unable to create manager")
+		os.Exit(1)
+	}
+
+	if err := (&controller.PreviewEnvironmentReconciler{
+		Client: mgr.GetClient(),
+		Scheme: mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "PreviewEnvironment")
 		os.Exit(1)
 	}
 
