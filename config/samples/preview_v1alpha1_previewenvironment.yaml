@@ -1,0 +1,10 @@
+apiVersion: preview.jatin4114.github.io/v1alpha1
+kind: PreviewEnvironment
+metadata:
+  name: pr-42
+spec:
+  image: nginxdemos/hello:plain-text
+  port: 80
+  ttl: 24h
+  env:
+    GREETING: hello from pr-42

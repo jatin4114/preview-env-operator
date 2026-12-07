@@ -9,6 +9,10 @@ all: build
 
 ##@ Development
 
+.PHONY: manifests
+manifests: controller-gen ## Generate CustomResourceDefinition manifests into config/crd.
+	$(CONTROLLER_GEN) crd paths="$(API_PATHS)" output:crd:artifacts:config=config/crd/bases
+
 .PHONY: generate
 generate: controller-gen ## Generate DeepCopy methods for the API types.
 	$(CONTROLLER_GEN) object:headerFile="hack/boilerplate.go.txt" paths="$(API_PATHS)"
@@ -22,7 +26,7 @@ vet: ## Run go vet.
 	go vet ./...
 
 .PHONY: test
-test: fmt vet ## Run unit tests.
+test: manifests generate fmt vet ## Run unit tests.
 	go test ./... -coverprofile cover.out
 
 ##@ Build
@@ -34,6 +38,14 @@ build: generate fmt vet ## Build the manager binary.
 .PHONY: run
 run: generate fmt vet ## Run the manager against the cluster in your current kubeconfig.
 	go run ./cmd
+
+.PHONY: install
+install: manifests ## Install the CRDs into the cluster in your current kubeconfig.
+	kubectl apply -k config/crd
+
+.PHONY: uninstall
+uninstall: manifests ## Remove the CRDs from the cluster in your current kubeconfig.
+	kubectl delete -k config/crd --ignore-not-found
 
 .PHONY: docker-build
 docker-build: ## Build the manager image.

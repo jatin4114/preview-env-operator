@@ -1,0 +1,5 @@
+namespace: preview-env-operator-system
+namePrefix: preview-env-operator-
+
+resources:
+- ../crd

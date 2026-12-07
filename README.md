@@ -23,6 +23,16 @@ The operator should turn that into an isolated namespace with a Deployment,
 Service and Ingress, copy in the shared secrets the app needs, and delete the
 whole thing once the TTL runs out.
 
+## Try the CRD
+
+```sh
+make install                                  # apply config/crd
+kubectl apply -k config/samples
+kubectl get previewenvironments               # or: kubectl get pe
+```
+
+There is no controller for it yet, so nothing happens beyond storing the object.
+
 ## Secret sync
 
 Preview apps usually need the same few credentials (a registry pull secret, a
@@ -48,7 +58,7 @@ annotation, or when the namespace opts out.
 ## Status
 
 - [x] Project skeleton (controller-runtime manager, health probes, Makefile, Dockerfile)
-- [ ] `PreviewEnvironment` CRD
+- [x] `PreviewEnvironment` CRD (v1alpha1)
 - [ ] Reconcile Namespace / Deployment / Service
 - [ ] Ingress + TTL based cleanup
 - [x] Secret sync into opted-in namespaces (plain client-go for now)
