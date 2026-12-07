@@ -5,13 +5,17 @@ package controller
 import (
 	"context"
 	"fmt"
+	"strings"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -40,7 +44,35 @@ func (r *PreviewEnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.R
 	if err := r.ensureNamespace(ctx, &env); err != nil {
 		return ctrl.Result{}, err
 	}
+
+	namespace := namespaceName(&env)
+	for _, obj := range []client.Object{buildDeployment(&env, namespace), buildService(&env, namespace)} {
+		if err := r.createIfMissing(ctx, obj); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
 	return ctrl.Result{}, nil
+}
+
+// createIfMissing creates obj unless an object with its name already exists.
+func (r *PreviewEnvironmentReconciler) createIfMissing(ctx context.Context, obj client.Object) error {
+	kind := fmt.Sprintf("%T", obj)
+	key := client.ObjectKeyFromObject(obj)
+
+	existing := obj.DeepCopyObject().(client.Object)
+	err := r.Get(ctx, key, existing)
+	switch {
+	case err == nil:
+		return nil
+	case !apierrors.IsNotFound(err):
+		return fmt.Errorf("getting %s %s: %w", kind, key, err)
+	}
+
+	if err := r.Create(ctx, obj); err != nil {
+		return fmt.Errorf("creating %s %s: %w", kind, key, err)
+	}
+	log.FromContext(ctx).Info("created object", "kind", kind, "object", key)
+	return nil
 }
 
 // ensureNamespace creates the namespace env runs in. A namespace of that name
@@ -74,9 +106,30 @@ func (r *PreviewEnvironmentReconciler) ensureNamespace(ctx context.Context, env 
 }
 
 // SetupWithManager registers the reconciler with mgr.
+//
+// The Deployment and Service live in another namespace than their
+// PreviewEnvironment, so Owns() cannot map their events back; the owner
+// annotation does that instead.
 func (r *PreviewEnvironmentReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	toOwner := handler.EnqueueRequestsFromMapFunc(ownerRequest)
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&previewv1alpha1.PreviewEnvironment{}).
+		Watches(&appsv1.Deployment{}, toOwner).
+		Watches(&corev1.Service{}, toOwner).
 		Named("previewenvironment").
 		Complete(r)
+}
+
+// ownerRequest maps an object we created to the PreviewEnvironment it
+// belongs to.
+func ownerRequest(_ context.Context, obj client.Object) []reconcile.Request {
+	owner, ok := obj.GetAnnotations()[OwnerAnnotation]
+	if !ok || obj.GetLabels()[ManagedByLabel] != managedByValue {
+		return nil
+	}
+	namespace, name, found := strings.Cut(owner, string(types.Separator))
+	if !found {
+		return nil
+	}
+	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: namespace, Name: name}}}
 }

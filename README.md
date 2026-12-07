@@ -31,7 +31,8 @@ kubectl apply -k config/samples
 kubectl get previewenvironments               # or: kubectl get pe
 ```
 
-There is no controller for it yet, so nothing happens beyond storing the object.
+The controller creates a namespace `preview-<namespace>-<name>` holding a
+Deployment and a Service called `app`. Ingress and TTL handling come next.
 
 ## Secret sync
 
