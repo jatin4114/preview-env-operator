@@ -13,6 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -86,9 +87,10 @@ func (r *PreviewEnvironmentReconciler) ensureNamespace(ctx context.Context, env 
 	case apierrors.IsNotFound(err):
 		ns = corev1.Namespace{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:        name,
-				Labels:      namespaceLabels(env),
-				Annotations: ownerAnnotations(env),
+				Name:            name,
+				Labels:          namespaceLabels(env),
+				Annotations:     ownerAnnotations(env),
+				OwnerReferences: []metav1.OwnerReference{ownerReference(env)},
 			},
 		}
 		if err := r.Create(ctx, &ns); err != nil {
@@ -118,6 +120,20 @@ func (r *PreviewEnvironmentReconciler) SetupWithManager(mgr ctrl.Manager) error 
 		Watches(&corev1.Service{}, toOwner).
 		Named("previewenvironment").
 		Complete(r)
+}
+
+// ownerReference makes env the owner of its namespace, so deleting the
+// environment lets the garbage collector remove the namespace and everything
+// in it.
+func ownerReference(env *previewv1alpha1.PreviewEnvironment) metav1.OwnerReference {
+	return metav1.OwnerReference{
+		APIVersion:         previewv1alpha1.GroupVersion.String(),
+		Kind:               "PreviewEnvironment",
+		Name:               env.Name,
+		UID:                env.UID,
+		Controller:         ptr.To(true),
+		BlockOwnerDeletion: ptr.To(true),
+	}
 }
 
 // ownerRequest maps an object we created to the PreviewEnvironment it
