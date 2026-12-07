@@ -13,15 +13,20 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	previewv1alpha1 "github.com/jatin4114/preview-env-operator/api/v1alpha1"
 )
+
+// cleanupFinalizer holds a PreviewEnvironment until its namespace is gone.
+// Owner references cannot do this job: a cluster-scoped Namespace cannot be
+// owned by a namespaced object.
+const cleanupFinalizer = "preview.jatin4114.github.io/cleanup"
 
 // PreviewEnvironmentReconciler reconciles PreviewEnvironment objects.
 type PreviewEnvironmentReconciler struct {
@@ -38,6 +43,15 @@ func (r *PreviewEnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.R
 	if err := r.Get(ctx, req.NamespacedName, &env); err != nil {
 		// Deleted since the event was queued; nothing left to do.
 		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+
+	if !env.DeletionTimestamp.IsZero() {
+		return r.finalize(ctx, &env)
+	}
+	if controllerutil.AddFinalizer(&env, cleanupFinalizer) {
+		if err := r.Update(ctx, &env); err != nil {
+			return ctrl.Result{}, fmt.Errorf("adding finalizer: %w", err)
+		}
 	}
 
 	logger.V(1).Info("reconciling preview environment", "image", env.Spec.Image)
@@ -76,6 +90,51 @@ func (r *PreviewEnvironmentReconciler) createIfMissing(ctx context.Context, obj 
 	return nil
 }
 
+// finalize deletes the namespaces env created and releases env once they are
+// gone. Namespace deletion is asynchronous; the namespace watch brings us back
+// when it finishes.
+func (r *PreviewEnvironmentReconciler) finalize(ctx context.Context, env *previewv1alpha1.PreviewEnvironment) (ctrl.Result, error) {
+	if !controllerutil.ContainsFinalizer(env, cleanupFinalizer) {
+		return ctrl.Result{}, nil
+	}
+
+	remaining, err := r.deleteNamespaces(ctx, env)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if remaining > 0 {
+		log.FromContext(ctx).Info("waiting for namespaces to be deleted", "remaining", remaining)
+		return ctrl.Result{}, nil
+	}
+
+	controllerutil.RemoveFinalizer(env, cleanupFinalizer)
+	if err := r.Update(ctx, env); err != nil {
+		return ctrl.Result{}, fmt.Errorf("removing finalizer: %w", err)
+	}
+	return ctrl.Result{}, nil
+}
+
+// deleteNamespaces deletes every namespace labelled as belonging to env and
+// returns how many still exist.
+func (r *PreviewEnvironmentReconciler) deleteNamespaces(ctx context.Context, env *previewv1alpha1.PreviewEnvironment) (int, error) {
+	var namespaces corev1.NamespaceList
+	if err := r.List(ctx, &namespaces, client.MatchingLabels{OwnerUIDLabel: string(env.UID)}); err != nil {
+		return 0, fmt.Errorf("listing namespaces: %w", err)
+	}
+
+	for i := range namespaces.Items {
+		ns := &namespaces.Items[i]
+		if !ns.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if err := r.Delete(ctx, ns); client.IgnoreNotFound(err) != nil {
+			return 0, fmt.Errorf("deleting namespace %s: %w", ns.Name, err)
+		}
+		log.FromContext(ctx).Info("deleting namespace", "namespace", ns.Name)
+	}
+	return len(namespaces.Items), nil
+}
+
 // ensureNamespace creates the namespace env runs in. A namespace of that name
 // that belongs to something else is never adopted.
 func (r *PreviewEnvironmentReconciler) ensureNamespace(ctx context.Context, env *previewv1alpha1.PreviewEnvironment) error {
@@ -87,10 +146,9 @@ func (r *PreviewEnvironmentReconciler) ensureNamespace(ctx context.Context, env 
 	case apierrors.IsNotFound(err):
 		ns = corev1.Namespace{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:            name,
-				Labels:          namespaceLabels(env),
-				Annotations:     ownerAnnotations(env),
-				OwnerReferences: []metav1.OwnerReference{ownerReference(env)},
+				Name:        name,
+				Labels:      namespaceLabels(env),
+				Annotations: ownerAnnotations(env),
 			},
 		}
 		if err := r.Create(ctx, &ns); err != nil {
@@ -109,31 +167,18 @@ func (r *PreviewEnvironmentReconciler) ensureNamespace(ctx context.Context, env 
 
 // SetupWithManager registers the reconciler with mgr.
 //
-// The Deployment and Service live in another namespace than their
-// PreviewEnvironment, so Owns() cannot map their events back; the owner
-// annotation does that instead.
+// The namespace, Deployment and Service live outside their
+// PreviewEnvironment's namespace, so Owns() cannot map their events back; the
+// owner annotation does that instead.
 func (r *PreviewEnvironmentReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	toOwner := handler.EnqueueRequestsFromMapFunc(ownerRequest)
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&previewv1alpha1.PreviewEnvironment{}).
+		Watches(&corev1.Namespace{}, toOwner).
 		Watches(&appsv1.Deployment{}, toOwner).
 		Watches(&corev1.Service{}, toOwner).
 		Named("previewenvironment").
 		Complete(r)
-}
-
-// ownerReference makes env the owner of its namespace, so deleting the
-// environment lets the garbage collector remove the namespace and everything
-// in it.
-func ownerReference(env *previewv1alpha1.PreviewEnvironment) metav1.OwnerReference {
-	return metav1.OwnerReference{
-		APIVersion:         previewv1alpha1.GroupVersion.String(),
-		Kind:               "PreviewEnvironment",
-		Name:               env.Name,
-		UID:                env.UID,
-		Controller:         ptr.To(true),
-		BlockOwnerDeletion: ptr.To(true),
-	}
 }
 
 // ownerRequest maps an object we created to the PreviewEnvironment it

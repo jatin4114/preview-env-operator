@@ -32,7 +32,9 @@ kubectl get previewenvironments               # or: kubectl get pe
 ```
 
 The controller creates a namespace `preview-<namespace>-<name>` holding a
-Deployment and a Service called `app`. Ingress and TTL handling come next.
+Deployment and a Service called `app`. Deleting the PreviewEnvironment deletes
+that namespace (a finalizer holds the object until the namespace is gone).
+Ingress and TTL handling come next.
 
 ## Secret sync
 
