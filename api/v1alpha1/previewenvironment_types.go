@@ -38,6 +38,18 @@ const (
 	PhaseDeleting Phase = "Deleting"
 )
 
+// Condition types reported in PreviewEnvironmentStatus.Conditions.
+const (
+	// ConditionReady is true once the app's Deployment is fully rolled out
+	// and available.
+	ConditionReady = "Ready"
+	// ConditionProgressing is true while a rollout is under way.
+	ConditionProgressing = "Progressing"
+	// ConditionDegraded is true when the environment cannot be reconciled or
+	// its rollout has stalled.
+	ConditionDegraded = "Degraded"
+)
+
 // PreviewEnvironmentStatus is the observed state of a PreviewEnvironment.
 type PreviewEnvironmentStatus struct {
 	// Phase summarises the conditions below for humans.

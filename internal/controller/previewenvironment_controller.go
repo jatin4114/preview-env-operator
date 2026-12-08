@@ -4,11 +4,13 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -56,14 +58,53 @@ func (r *PreviewEnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.R
 
 	logger.V(1).Info("reconciling preview environment", "image", env.Spec.Image)
 
-	if err := r.ensureNamespace(ctx, &env); err != nil {
-		return ctrl.Result{}, err
+	namespace := namespaceName(&env)
+	reconcileErr := r.ensureNamespace(ctx, &env)
+	if reconcileErr == nil {
+		reconcileErr = r.reconcileApp(ctx, &env, namespace)
 	}
 
-	if err := r.reconcileApp(ctx, &env, namespaceName(&env)); err != nil {
-		return ctrl.Result{}, err
+	// Report the outcome even when reconciling failed, so the failure shows
+	// up on the object and not only in the operator's logs.
+	if err := r.updateStatus(ctx, &env, namespace, reconcileErr); err != nil {
+		return ctrl.Result{}, errors.Join(reconcileErr, err)
 	}
-	return ctrl.Result{}, nil
+	return ctrl.Result{}, reconcileErr
+}
+
+// updateStatus recomputes env's status and writes it if it changed.
+func (r *PreviewEnvironmentReconciler) updateStatus(ctx context.Context, env *previewv1alpha1.PreviewEnvironment, namespace string, reconcileErr error) error {
+	var deploy *appsv1.Deployment
+	if reconcileErr == nil {
+		deploy = &appsv1.Deployment{}
+		err := r.Get(ctx, client.ObjectKey{Namespace: namespace, Name: appName}, deploy)
+		switch {
+		case apierrors.IsNotFound(err):
+			deploy = nil
+		case err != nil:
+			return fmt.Errorf("getting deployment: %w", err)
+		}
+	}
+
+	before := env.DeepCopy()
+	env.Status.Namespace = namespace
+	env.Status.URL = serviceURL(namespace)
+	env.Status.ObservedGeneration = env.Generation
+	setConditions(&env.Status, env.Generation, deploy, reconcileErr)
+	env.Status.Phase = phaseFor(env.Status.Conditions)
+
+	return r.patchStatus(ctx, env, before)
+}
+
+// patchStatus sends the difference between before and env's status, if any.
+func (r *PreviewEnvironmentReconciler) patchStatus(ctx context.Context, env, before *previewv1alpha1.PreviewEnvironment) error {
+	if equality.Semantic.DeepEqual(before.Status, env.Status) {
+		return nil
+	}
+	if err := r.Status().Patch(ctx, env, client.MergeFrom(before)); err != nil {
+		return fmt.Errorf("updating status: %w", err)
+	}
+	return nil
 }
 
 // reconcileApp creates or updates the Deployment and Service that run env's
@@ -104,6 +145,14 @@ func (r *PreviewEnvironmentReconciler) createOrUpdate(ctx context.Context, obj c
 func (r *PreviewEnvironmentReconciler) finalize(ctx context.Context, env *previewv1alpha1.PreviewEnvironment) (ctrl.Result, error) {
 	if !controllerutil.ContainsFinalizer(env, cleanupFinalizer) {
 		return ctrl.Result{}, nil
+	}
+
+	if env.Status.Phase != previewv1alpha1.PhaseDeleting {
+		before := env.DeepCopy()
+		env.Status.Phase = previewv1alpha1.PhaseDeleting
+		if err := r.patchStatus(ctx, env, before); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 
 	remaining, err := r.deleteNamespaces(ctx, env)
