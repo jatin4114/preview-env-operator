@@ -62,31 +62,40 @@ func (r *PreviewEnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.R
 
 	namespace := namespaceName(&env)
 	for _, obj := range []client.Object{buildDeployment(&env, namespace), buildService(&env, namespace)} {
-		if err := r.createIfMissing(ctx, obj); err != nil {
+		if err := r.apply(ctx, obj); err != nil {
 			return ctrl.Result{}, err
 		}
 	}
 	return ctrl.Result{}, nil
 }
 
-// createIfMissing creates obj unless an object with its name already exists.
-func (r *PreviewEnvironmentReconciler) createIfMissing(ctx context.Context, obj client.Object) error {
+// apply creates obj, or brings an existing object of the same name in line
+// with it so that edits to the PreviewEnvironment spec roll out.
+func (r *PreviewEnvironmentReconciler) apply(ctx context.Context, obj client.Object) error {
 	kind := fmt.Sprintf("%T", obj)
 	key := client.ObjectKeyFromObject(obj)
 
 	existing := obj.DeepCopyObject().(client.Object)
 	err := r.Get(ctx, key, existing)
 	switch {
-	case err == nil:
+	case apierrors.IsNotFound(err):
+		if err := r.Create(ctx, obj); err != nil {
+			return fmt.Errorf("creating %s %s: %w", kind, key, err)
+		}
+		log.FromContext(ctx).Info("created object", "kind", kind, "object", key)
 		return nil
-	case !apierrors.IsNotFound(err):
+	case err != nil:
 		return fmt.Errorf("getting %s %s: %w", kind, key, err)
 	}
 
-	if err := r.Create(ctx, obj); err != nil {
-		return fmt.Errorf("creating %s %s: %w", kind, key, err)
+	// Keep the server-assigned metadata so the update is accepted, and send
+	// the rest as built.
+	obj.SetResourceVersion(existing.GetResourceVersion())
+	obj.SetUID(existing.GetUID())
+	if err := r.Update(ctx, obj); err != nil {
+		return fmt.Errorf("updating %s %s: %w", kind, key, err)
 	}
-	log.FromContext(ctx).Info("created object", "kind", kind, "object", key)
+	log.FromContext(ctx).V(1).Info("updated object", "kind", kind, "object", key)
 	return nil
 }
 

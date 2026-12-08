@@ -3,6 +3,7 @@ package controller
 import (
 	"maps"
 	"slices"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -16,6 +17,10 @@ import (
 // appName names the Deployment and Service. Every environment has a namespace
 // of its own, so a fixed name cannot clash.
 const appName = "app"
+
+// AppliedAtAnnotation records on the Pod template when the spec was last
+// applied, so the Deployment's rollout history shows when each change landed.
+const AppliedAtAnnotation = "preview.jatin4114.github.io/applied-at"
 
 // selectorLabels pick out the app's Pods inside its namespace.
 func selectorLabels() map[string]string {
@@ -45,7 +50,10 @@ func buildDeployment(env *previewv1alpha1.PreviewEnvironment, namespace string) 
 			Replicas: ptr.To[int32](1),
 			Selector: &metav1.LabelSelector{MatchLabels: selectorLabels()},
 			Template: corev1.PodTemplateSpec{
-				ObjectMeta: metav1.ObjectMeta{Labels: appLabels(env)},
+				ObjectMeta: metav1.ObjectMeta{
+					Labels:      appLabels(env),
+					Annotations: map[string]string{AppliedAtAnnotation: time.Now().UTC().Format(time.RFC3339)},
+				},
 				Spec: corev1.PodSpec{
 					Containers: []corev1.Container{{
 						Name:  appName,
