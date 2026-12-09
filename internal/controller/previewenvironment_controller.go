@@ -10,6 +10,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -34,6 +35,14 @@ const cleanupFinalizer = "preview.jatin4114.github.io/cleanup"
 type PreviewEnvironmentReconciler struct {
 	client.Client
 	Scheme *runtime.Scheme
+
+	// IngressBaseDomain is the domain environments are served under, as
+	// <name>-<namespace>.<IngressBaseDomain>. Empty means no Ingress is
+	// created and the environment is only reachable inside the cluster.
+	IngressBaseDomain string
+	// IngressClassName selects the ingress controller. Empty means the
+	// cluster's default IngressClass.
+	IngressClassName string
 }
 
 // +kubebuilder:rbac:groups=preview.jatin4114.github.io,resources=previewenvironments,verbs=get;list;watch;update;patch
@@ -42,6 +51,7 @@ type PreviewEnvironmentReconciler struct {
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch;create;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch
+// +kubebuilder:rbac:groups=networking.k8s.io,resources=ingresses,verbs=get;list;watch;create;update;patch
 
 // Reconcile moves the cluster towards the state described by one
 // PreviewEnvironment.
@@ -95,7 +105,7 @@ func (r *PreviewEnvironmentReconciler) updateStatus(ctx context.Context, env *pr
 
 	before := env.DeepCopy()
 	env.Status.Namespace = namespace
-	env.Status.URL = serviceURL(namespace)
+	env.Status.URL = r.appURL(env, namespace)
 	env.Status.ObservedGeneration = env.Generation
 	setConditions(&env.Status, env.Generation, deploy, reconcileErr)
 	env.Status.Phase = phaseFor(env.Status.Conditions)
@@ -126,10 +136,30 @@ func (r *PreviewEnvironmentReconciler) reconcileApp(ctx context.Context, env *pr
 	}
 
 	svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: appName, Namespace: namespace}}
-	return r.createOrUpdate(ctx, svc, func() error {
+	if err := r.createOrUpdate(ctx, svc, func() error {
 		mutateService(svc, env)
 		return nil
+	}); err != nil {
+		return err
+	}
+
+	if r.IngressBaseDomain == "" {
+		return nil
+	}
+	ing := &networkingv1.Ingress{ObjectMeta: metav1.ObjectMeta{Name: appName, Namespace: namespace}}
+	return r.createOrUpdate(ctx, ing, func() error {
+		mutateIngress(ing, env, hostName(env, r.IngressBaseDomain), r.IngressClassName)
+		return nil
 	})
+}
+
+// appURL is where env's app can be reached: its Ingress host if Ingress is
+// enabled, its in-cluster Service address otherwise.
+func (r *PreviewEnvironmentReconciler) appURL(env *previewv1alpha1.PreviewEnvironment, namespace string) string {
+	if r.IngressBaseDomain == "" {
+		return serviceURL(namespace)
+	}
+	return hostURL(hostName(env, r.IngressBaseDomain))
 }
 
 // createOrUpdate applies mutate to obj and writes it only if that changed
@@ -231,7 +261,7 @@ func (r *PreviewEnvironmentReconciler) ensureNamespace(ctx context.Context, env 
 
 // SetupWithManager registers the reconciler with mgr.
 //
-// The namespace, Deployment and Service live outside their
+// The namespace, Deployment, Service and Ingress live outside their
 // PreviewEnvironment's namespace, so Owns() cannot map their events back; the
 // owner annotation does that instead.
 func (r *PreviewEnvironmentReconciler) SetupWithManager(mgr ctrl.Manager) error {
@@ -241,6 +271,7 @@ func (r *PreviewEnvironmentReconciler) SetupWithManager(mgr ctrl.Manager) error 
 		Watches(&corev1.Namespace{}, toOwner).
 		Watches(&appsv1.Deployment{}, toOwner).
 		Watches(&corev1.Service{}, toOwner).
+		Watches(&networkingv1.Ingress{}, toOwner).
 		Named("previewenvironment").
 		Complete(r)
 }

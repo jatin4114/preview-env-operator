@@ -35,7 +35,18 @@ The controller creates a namespace `preview-<namespace>-<name>` holding a
 Deployment and a Service called `app`, and keeps them in line with the spec:
 changing the image, port or env rolls out a new version. Deleting the
 PreviewEnvironment deletes that namespace (a finalizer holds the object until
-the namespace is gone). Ingress and TTL handling come next.
+the namespace is gone). TTL handling comes next.
+
+Each environment also gets an Ingress for `<name>-<namespace>.<base domain>`:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--ingress-base-domain` | `localtest.me` | Domain environments are served under. Empty turns Ingress off. |
+| `--ingress-class` | cluster default | IngressClass to use, e.g. `nginx`. |
+
+`*.localtest.me` resolves to `127.0.0.1`, so on a local kind cluster with an
+ingress controller `http://pr-42-default.localtest.me` works without any DNS
+setup.
 
 Progress is reported on the object's status:
 
@@ -49,7 +60,7 @@ kubectl get pe pr-42 -o jsonpath='{.status.conditions}'
 `Ready` is true once the Deployment is fully rolled out, `Progressing` while a
 rollout is under way, and `Degraded` when reconciling fails or the rollout has
 stalled (for example on an image that cannot be pulled). `status.url` holds the
-app's in-cluster address until Ingress support lands.
+Ingress URL, or the app's in-cluster address when Ingress is turned off.
 
 ## Secret sync
 
@@ -77,8 +88,9 @@ annotation, or when the namespace opts out.
 
 - [x] Project skeleton (controller-runtime manager, health probes, Makefile, Dockerfile)
 - [x] `PreviewEnvironment` CRD (v1alpha1)
-- [x] Reconcile Namespace / Deployment / Service
+- [x] Reconcile Namespace / Deployment / Service / Ingress
 - [x] Status: phase, URL and Ready / Progressing / Degraded conditions
-- [ ] Ingress + TTL based cleanup
+- [x] RBAC generated from markers
+- [ ] TTL based cleanup
 - [x] Secret sync into opted-in namespaces (plain client-go for now)
 - [ ] Tests, CI, Helm chart

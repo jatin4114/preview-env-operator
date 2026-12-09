@@ -16,6 +16,11 @@ func serviceURL(namespace string) string {
 	return fmt.Sprintf("http://%s.%s.svc.cluster.local", appName, namespace)
 }
 
+// hostURL is the address of an app served by an Ingress on host.
+func hostURL(host string) string {
+	return "http://" + host
+}
+
 // setConditions records the Ready, Progressing and Degraded conditions for an
 // environment whose last reconcile returned reconcileErr and whose Deployment
 // is deploy (nil if it does not exist yet).

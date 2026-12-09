@@ -30,7 +30,19 @@ const (
 // in. Names that would not fit in a DNS label are shortened and given a hash
 // suffix so two long names cannot collide.
 func namespaceName(env *previewv1alpha1.PreviewEnvironment) string {
-	name := "preview-" + env.Namespace + "-" + env.Name
+	return fitLabel("preview-"+env.Namespace+"-"+env.Name, env)
+}
+
+// hostName returns the host env's Ingress serves under baseDomain. The
+// namespace is part of the first label so two environments with the same name
+// in different namespaces get different hosts.
+func hostName(env *previewv1alpha1.PreviewEnvironment, baseDomain string) string {
+	return fitLabel(env.Name+"-"+env.Namespace, env) + "." + baseDomain
+}
+
+// fitLabel returns name unchanged if it is a valid DNS label length, and
+// otherwise shortens it and adds a hash of env's namespace and name.
+func fitLabel(name string, env *previewv1alpha1.PreviewEnvironment) string {
 	if len(name) <= validation.DNS1123LabelMaxLength {
 		return name
 	}

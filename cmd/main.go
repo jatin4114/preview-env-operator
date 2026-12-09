@@ -34,6 +34,8 @@ func main() {
 		probeAddr            string
 		enableLeaderElection bool
 		secretNamespace      string
+		ingressBaseDomain    string
+		ingressClassName     string
 	)
 	flag.StringVar(&metricsAddr, "metrics-bind-address", ":8080", "The address the metrics endpoint binds to.")
 	flag.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
@@ -41,6 +43,10 @@ func main() {
 		"Enable leader election so only one manager is active at a time.")
 	flag.StringVar(&secretNamespace, "secret-source-namespace", "preview-secrets",
 		"The namespace holding the Secrets that are shared with preview environments.")
+	flag.StringVar(&ingressBaseDomain, "ingress-base-domain", "localtest.me",
+		"The domain preview environments are served under. Empty disables Ingress creation.")
+	flag.StringVar(&ingressClassName, "ingress-class", "",
+		"The IngressClass for preview Ingresses. Empty uses the cluster default.")
 
 	opts := zap.Options{Development: true}
 	opts.BindFlags(flag.CommandLine)
@@ -61,8 +67,10 @@ func main() {
 	}
 
 	if err := (&controller.PreviewEnvironmentReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:            mgr.GetClient(),
+		Scheme:            mgr.GetScheme(),
+		IngressBaseDomain: ingressBaseDomain,
+		IngressClassName:  ingressClassName,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "PreviewEnvironment")
 		os.Exit(1)

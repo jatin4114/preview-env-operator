@@ -6,6 +6,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
@@ -93,6 +94,33 @@ func mutateService(svc *corev1.Service, env *previewv1alpha1.PreviewEnvironment)
 		Port:       80,
 		TargetPort: intstr.FromString("http"),
 		Protocol:   corev1.ProtocolTCP,
+	}}
+}
+
+// mutateIngress routes host to the app's Service. className is only set when
+// configured: leaving it alone otherwise lets the cluster's default
+// IngressClass fill it in without us reverting it on the next reconcile.
+func mutateIngress(ing *networkingv1.Ingress, env *previewv1alpha1.PreviewEnvironment, host, className string) {
+	setAppMeta(&ing.ObjectMeta, env)
+	if className != "" {
+		ing.Spec.IngressClassName = ptr.To(className)
+	}
+	ing.Spec.Rules = []networkingv1.IngressRule{{
+		Host: host,
+		IngressRuleValue: networkingv1.IngressRuleValue{
+			HTTP: &networkingv1.HTTPIngressRuleValue{
+				Paths: []networkingv1.HTTPIngressPath{{
+					Path:     "/",
+					PathType: ptr.To(networkingv1.PathTypePrefix),
+					Backend: networkingv1.IngressBackend{
+						Service: &networkingv1.IngressServiceBackend{
+							Name: appName,
+							Port: networkingv1.ServiceBackendPort{Name: "http"},
+						},
+					},
+				}},
+			},
+		},
 	}}
 }
 
