@@ -16,6 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/clock"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -43,9 +44,12 @@ type PreviewEnvironmentReconciler struct {
 	// IngressClassName selects the ingress controller. Empty means the
 	// cluster's default IngressClass.
 	IngressClassName string
+
+	// Clock decides when environments expire. Nil means the system clock.
+	Clock clock.PassiveClock
 }
 
-// +kubebuilder:rbac:groups=preview.jatin4114.github.io,resources=previewenvironments,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=preview.jatin4114.github.io,resources=previewenvironments,verbs=get;list;watch;update;patch;delete
 // +kubebuilder:rbac:groups=preview.jatin4114.github.io,resources=previewenvironments/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=preview.jatin4114.github.io,resources=previewenvironments/finalizers,verbs=update
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch;create;delete
@@ -75,22 +79,34 @@ func (r *PreviewEnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.R
 
 	logger.V(1).Info("reconciling preview environment", "image", env.Spec.Image)
 
+	expiresAt, reconcileErr := expiryTime(&env)
+	if r.expired(expiresAt) {
+		return ctrl.Result{}, r.expire(ctx, &env, expiresAt)
+	}
+
 	namespace := namespaceName(&env)
-	reconcileErr := r.ensureNamespace(ctx, &env)
+	if reconcileErr == nil {
+		reconcileErr = r.ensureNamespace(ctx, &env)
+	}
 	if reconcileErr == nil {
 		reconcileErr = r.reconcileApp(ctx, &env, namespace)
 	}
 
 	// Report the outcome even when reconciling failed, so the failure shows
 	// up on the object and not only in the operator's logs.
-	if err := r.updateStatus(ctx, &env, namespace, reconcileErr); err != nil {
+	if err := r.updateStatus(ctx, &env, namespace, expiresAt, reconcileErr); err != nil {
 		return ctrl.Result{}, errors.Join(reconcileErr, err)
 	}
-	return ctrl.Result{}, reconcileErr
+	if reconcileErr != nil {
+		return ctrl.Result{}, reconcileErr
+	}
+	// Nothing else triggers a reconcile when the TTL runs out, so ask to be
+	// woken up then.
+	return ctrl.Result{RequeueAfter: r.untilExpiry(expiresAt)}, nil
 }
 
 // updateStatus recomputes env's status and writes it if it changed.
-func (r *PreviewEnvironmentReconciler) updateStatus(ctx context.Context, env *previewv1alpha1.PreviewEnvironment, namespace string, reconcileErr error) error {
+func (r *PreviewEnvironmentReconciler) updateStatus(ctx context.Context, env *previewv1alpha1.PreviewEnvironment, namespace string, expiresAt *metav1.Time, reconcileErr error) error {
 	var deploy *appsv1.Deployment
 	if reconcileErr == nil {
 		deploy = &appsv1.Deployment{}
@@ -106,6 +122,7 @@ func (r *PreviewEnvironmentReconciler) updateStatus(ctx context.Context, env *pr
 	before := env.DeepCopy()
 	env.Status.Namespace = namespace
 	env.Status.URL = r.appURL(env, namespace)
+	env.Status.ExpiresAt = expiresAt
 	env.Status.ObservedGeneration = env.Generation
 	setConditions(&env.Status, env.Generation, deploy, reconcileErr)
 	env.Status.Phase = phaseFor(env.Status.Conditions)
@@ -184,7 +201,8 @@ func (r *PreviewEnvironmentReconciler) finalize(ctx context.Context, env *previe
 		return ctrl.Result{}, nil
 	}
 
-	if env.Status.Phase != previewv1alpha1.PhaseDeleting {
+	// Keep Expired so it stays visible why the environment is going away.
+	if env.Status.Phase != previewv1alpha1.PhaseDeleting && env.Status.Phase != previewv1alpha1.PhaseExpired {
 		before := env.DeepCopy()
 		env.Status.Phase = previewv1alpha1.PhaseDeleting
 		if err := r.patchStatus(ctx, env, before); err != nil {

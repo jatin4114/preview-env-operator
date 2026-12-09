@@ -35,7 +35,12 @@ The controller creates a namespace `preview-<namespace>-<name>` holding a
 Deployment and a Service called `app`, and keeps them in line with the spec:
 changing the image, port or env rolls out a new version. Deleting the
 PreviewEnvironment deletes that namespace (a finalizer holds the object until
-the namespace is gone). TTL handling comes next.
+the namespace is gone).
+
+`spec.ttl` (a Go duration such as `24h`) counts from creation. The expiry
+time shows in `status.expiresAt` and the `EXPIRES` column; once it passes, the
+operator sets the phase to `Expired` and deletes the PreviewEnvironment, which
+takes its namespace with it. Without a TTL an environment lives until deleted.
 
 Each environment also gets an Ingress for `<name>-<namespace>.<base domain>`:
 
@@ -91,6 +96,6 @@ annotation, or when the namespace opts out.
 - [x] Reconcile Namespace / Deployment / Service / Ingress
 - [x] Status: phase, URL and Ready / Progressing / Degraded conditions
 - [x] RBAC generated from markers
-- [ ] TTL based cleanup
+- [x] TTL based cleanup
 - [x] Secret sync into opted-in namespaces (plain client-go for now)
 - [ ] Tests, CI, Helm chart
