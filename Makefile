@@ -3,6 +3,7 @@ IMG ?= preview-env-operator:dev
 # Packages controller-gen reads. Listed one by one: a "./..." pattern trips
 # over directories that hold no Go files.
 API_PATHS ?= ./api/v1alpha1
+RBAC_PATHS ?= ./internal/controller;./internal/secretsync
 
 .PHONY: all
 all: build
@@ -10,8 +11,9 @@ all: build
 ##@ Development
 
 .PHONY: manifests
-manifests: controller-gen ## Generate CustomResourceDefinition manifests into config/crd.
+manifests: controller-gen ## Generate CRD manifests into config/crd and the manager ClusterRole into config/rbac.
 	$(CONTROLLER_GEN) crd paths="$(API_PATHS)" output:crd:artifacts:config=config/crd/bases
+	$(CONTROLLER_GEN) rbac:roleName=manager-role paths="$(RBAC_PATHS)" output:rbac:artifacts:config=config/rbac
 
 .PHONY: generate
 generate: controller-gen ## Generate DeepCopy methods for the API types.

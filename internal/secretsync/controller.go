@@ -23,6 +23,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
+// +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;create;update;delete
+// +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
+
 // Controller keeps copies of shared Secrets up to date. The workqueue holds
 // Secret names: a source Secret and all of its copies share one name.
 type Controller struct {

@@ -36,6 +36,13 @@ type PreviewEnvironmentReconciler struct {
 	Scheme *runtime.Scheme
 }
 
+// +kubebuilder:rbac:groups=preview.jatin4114.github.io,resources=previewenvironments,verbs=get;list;watch;update;patch
+// +kubebuilder:rbac:groups=preview.jatin4114.github.io,resources=previewenvironments/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=preview.jatin4114.github.io,resources=previewenvironments/finalizers,verbs=update
+// +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch;create;delete
+// +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch
+// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch
+
 // Reconcile moves the cluster towards the state described by one
 // PreviewEnvironment.
 func (r *PreviewEnvironmentReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
