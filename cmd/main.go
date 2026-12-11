@@ -6,7 +6,6 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
-	"k8s.io/client-go/kubernetes"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
@@ -76,18 +75,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	clientset, err := kubernetes.NewForConfig(mgr.GetConfig())
-	if err != nil {
-		setupLog.Error(err, "unable to create clientset")
-		os.Exit(1)
-	}
-	secretSync, err := secretsync.NewController(clientset, secretNamespace)
-	if err != nil {
-		setupLog.Error(err, "unable to create secret sync controller")
-		os.Exit(1)
-	}
-	if err := mgr.Add(secretSync); err != nil {
-		setupLog.Error(err, "unable to add secret sync controller")
+	if err := (&secretsync.Reconciler{
+		Client:          mgr.GetClient(),
+		SourceNamespace: secretNamespace,
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "SecretSync")
 		os.Exit(1)
 	}
 
