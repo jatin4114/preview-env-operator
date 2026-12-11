@@ -28,8 +28,8 @@ vet: ## Run go vet.
 	go vet ./...
 
 .PHONY: test
-test: manifests generate fmt vet ## Run unit tests.
-	go test ./... -coverprofile cover.out
+test: manifests generate fmt vet setup-envtest ## Run unit tests and the envtest suite.
+	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" go test ./... -coverprofile cover.out
 
 ##@ Build
 
@@ -66,6 +66,16 @@ CONTROLLER_TOOLS_VERSION ?= v0.23.0
 controller-gen: $(CONTROLLER_GEN) ## Install controller-gen into ./bin.
 $(CONTROLLER_GEN): | $(LOCALBIN)
 	GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-tools/cmd/controller-gen@$(CONTROLLER_TOOLS_VERSION)
+
+ENVTEST ?= $(LOCALBIN)/setup-envtest
+ENVTEST_VERSION ?= release-0.25
+# Kubernetes version of the kube-apiserver and etcd binaries envtest runs.
+ENVTEST_K8S_VERSION ?= 1.37.0
+
+.PHONY: setup-envtest
+setup-envtest: $(ENVTEST) ## Install setup-envtest into ./bin.
+$(ENVTEST): | $(LOCALBIN)
+	GOBIN=$(LOCALBIN) go install sigs.k8s.io/controller-runtime/tools/setup-envtest@$(ENVTEST_VERSION)
 
 .PHONY: help
 help: ## Show this help.

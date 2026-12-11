@@ -94,6 +94,18 @@ This started as a plain client-go controller (informers, listers, workqueue)
 and now runs on controller-runtime; [docs/secret-sync.md](docs/secret-sync.md)
 covers what changed in the port.
 
+## Tests
+
+```sh
+make test
+```
+
+runs the unit tests and an [envtest](https://book.kubebuilder.io/reference/envtest)
+suite that starts a real kube-apiserver and etcd with the CRD installed and
+runs the reconciler against them. `setup-envtest` downloads those binaries into
+`bin/` (Linux, macOS and Windows builds exist). A plain `go test ./...` without
+`KUBEBUILDER_ASSETS` skips the envtest cases.
+
 ## Status
 
 - [x] Project skeleton (controller-runtime manager, health probes, Makefile, Dockerfile)
@@ -103,4 +115,5 @@ covers what changed in the port.
 - [x] RBAC generated from markers
 - [x] TTL based cleanup
 - [x] Secret sync into opted-in namespaces (ported from client-go to controller-runtime)
-- [ ] Tests, CI, Helm chart
+- [x] envtest suite against a real API server
+- [ ] CI, Helm chart
