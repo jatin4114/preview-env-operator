@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	previewv1alpha1 "github.com/jatin4114/preview-env-operator/api/v1alpha1"
 )
@@ -23,7 +25,8 @@ func expiryTime(env *previewv1alpha1.PreviewEnvironment) (*metav1.Time, error) {
 	}
 	ttl, err := parseTTL(env.Spec.TTL)
 	if err != nil {
-		return nil, fmt.Errorf("parsing ttl %q: %w", env.Spec.TTL, err)
+		// Retrying cannot fix the spec; the next edit triggers a new reconcile.
+		return nil, reconcile.TerminalError(fmt.Errorf("%w: ttl %q: %w", errInvalidSpec, env.Spec.TTL, err))
 	}
 	expiresAt := metav1.NewTime(env.CreationTimestamp.Add(ttl))
 	return &expiresAt, nil
@@ -33,13 +36,27 @@ func expiryTime(env *previewv1alpha1.PreviewEnvironment) (*metav1.Time, error) {
 // time.ParseDuration does not understand.
 var longTTL = regexp.MustCompile(`^(\d+)([dw])$`)
 
-// parseTTL parses a TTL such as "90m", "12h", "3d" or "2w". Preview
+// parseTTL parses a positive TTL such as "90m", "12h", "3d" or "2w". Preview
 // environments usually live for days, and "72h" for three days gets old fast.
 func parseTTL(s string) (time.Duration, error) {
+	ttl, err := parseDuration(s)
+	if err != nil {
+		return 0, err
+	}
+	if ttl <= 0 {
+		return 0, errors.New("must be positive")
+	}
+	return ttl, nil
+}
+
+func parseDuration(s string) (time.Duration, error) {
 	if !strings.HasSuffix(s, "d") && !strings.HasSuffix(s, "w") {
 		return time.ParseDuration(s)
 	}
 	m := longTTL.FindStringSubmatch(s)
+	if m == nil {
+		return 0, errors.New(`days and weeks must be whole numbers, such as "3d" or "2w"`)
+	}
 	n, err := strconv.Atoi(m[1])
 	if err != nil {
 		return 0, err

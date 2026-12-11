@@ -19,6 +19,7 @@ type PreviewEnvironmentSpec struct {
 	// TTL is how long the environment lives after it is created, as a Go
 	// duration string such as "90m" or "24h", or a whole number of days or
 	// weeks such as "3d" or "2w". Unset means it lives until deleted.
+	// +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$|^[0-9]+[dw]$`
 	// +optional
 	TTL string `json:"ttl,omitempty"`
 

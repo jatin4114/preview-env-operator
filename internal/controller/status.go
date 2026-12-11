@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"errors"
 	"fmt"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -10,6 +11,10 @@ import (
 
 	previewv1alpha1 "github.com/jatin4114/preview-env-operator/api/v1alpha1"
 )
+
+// errInvalidSpec marks reconcile errors caused by a spec the operator cannot
+// act on, as opposed to a failure talking to the cluster.
+var errInvalidSpec = errors.New("invalid spec")
 
 // serviceURL is the in-cluster address of the app in namespace.
 func serviceURL(namespace string) string {
@@ -37,9 +42,13 @@ func setConditions(status *previewv1alpha1.PreviewEnvironmentStatus, generation 
 
 	switch {
 	case reconcileErr != nil:
-		set(previewv1alpha1.ConditionDegraded, metav1.ConditionTrue, "ReconcileFailed", reconcileErr.Error())
-		set(previewv1alpha1.ConditionProgressing, metav1.ConditionFalse, "ReconcileFailed", "Reconciling failed; see the Degraded condition.")
-		set(previewv1alpha1.ConditionReady, metav1.ConditionFalse, "ReconcileFailed", "Reconciling failed; see the Degraded condition.")
+		reason := "ReconcileFailed"
+		if errors.Is(reconcileErr, errInvalidSpec) {
+			reason = "InvalidSpec"
+		}
+		set(previewv1alpha1.ConditionDegraded, metav1.ConditionTrue, reason, reconcileErr.Error())
+		set(previewv1alpha1.ConditionProgressing, metav1.ConditionFalse, reason, "Reconciling failed; see the Degraded condition.")
+		set(previewv1alpha1.ConditionReady, metav1.ConditionFalse, reason, "Reconciling failed; see the Degraded condition.")
 	case deploy == nil:
 		set(previewv1alpha1.ConditionDegraded, metav1.ConditionFalse, "AsExpected", "")
 		set(previewv1alpha1.ConditionProgressing, metav1.ConditionTrue, "Creating", "Waiting for the Deployment to be created.")

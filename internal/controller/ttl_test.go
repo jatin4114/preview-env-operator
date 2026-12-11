@@ -1,9 +1,11 @@
 package controller
 
 import (
+	"errors"
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -11,6 +13,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	previewv1alpha1 "github.com/jatin4114/preview-env-operator/api/v1alpha1"
 )
@@ -92,6 +95,42 @@ func TestParseTTL(t *testing.T) {
 				t.Errorf("parseTTL(%q) = %v, want %v", tt.in, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestParseTTLRejectsBadInput(t *testing.T) {
+	for _, in := range []string{"soon", "d", "1.5d", "-2d", "3days", "0s", "-1h"} {
+		t.Run(in, func(t *testing.T) {
+			if got, err := parseTTL(in); err == nil {
+				t.Errorf("parseTTL(%q) = %v, want an error", in, got)
+			}
+		})
+	}
+}
+
+func TestReconcileInvalidTTL(t *testing.T) {
+	env := &previewv1alpha1.PreviewEnvironment{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "pr-7", UID: "uid-7"},
+		Spec:       previewv1alpha1.PreviewEnvironmentSpec{Image: "app:pr-7", Port: 8080, TTL: "1.5d"},
+	}
+	r, c := newTestReconciler(t, env)
+
+	key := client.ObjectKeyFromObject(env)
+	_, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: key})
+	if !errors.Is(err, reconcile.TerminalError(nil)) {
+		t.Fatalf("Reconcile() error = %v, want a terminal error", err)
+	}
+
+	var got previewv1alpha1.PreviewEnvironment
+	if err := c.Get(t.Context(), key, &got); err != nil {
+		t.Fatalf("getting environment: %v", err)
+	}
+	if got.Status.Phase != previewv1alpha1.PhaseFailed {
+		t.Errorf("phase = %q, want %q", got.Status.Phase, previewv1alpha1.PhaseFailed)
+	}
+	cond := meta.FindStatusCondition(got.Status.Conditions, previewv1alpha1.ConditionDegraded)
+	if cond == nil || cond.Status != metav1.ConditionTrue || cond.Reason != "InvalidSpec" {
+		t.Errorf("Degraded condition = %+v, want True with reason InvalidSpec", cond)
 	}
 }
 
