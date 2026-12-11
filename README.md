@@ -90,6 +90,10 @@ are reverted, and `preview.jatin4114.github.io/synced-at` shows when its data wa
 last written. Copies are deleted when the source is deleted or loses its
 annotation, or when the namespace opts out.
 
+This started as a plain client-go controller (informers, listers, workqueue)
+and now runs on controller-runtime; [docs/secret-sync.md](docs/secret-sync.md)
+covers what changed in the port.
+
 ## Status
 
 - [x] Project skeleton (controller-runtime manager, health probes, Makefile, Dockerfile)
@@ -98,5 +102,5 @@ annotation, or when the namespace opts out.
 - [x] Status: phase, URL and Ready / Progressing / Degraded conditions
 - [x] RBAC generated from markers
 - [x] TTL based cleanup
-- [x] Secret sync into opted-in namespaces (plain client-go for now)
+- [x] Secret sync into opted-in namespaces (ported from client-go to controller-runtime)
 - [ ] Tests, CI, Helm chart

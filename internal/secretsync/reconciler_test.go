@@ -217,6 +217,45 @@ func reconcileSecret(t *testing.T, r *Reconciler, name string) {
 	}
 }
 
+const sourceNS = "preview-secrets"
+
+func sharedSecret(name, token string) *corev1.Secret {
+	return &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        name,
+			Namespace:   sourceNS,
+			Annotations: map[string]string{SyncAnnotation: "true"},
+		},
+		Type: corev1.SecretTypeOpaque,
+		Data: map[string][]byte{"token": []byte(token)},
+	}
+}
+
+func copyOf(name, namespace, token string) *corev1.Secret {
+	return &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      name,
+			Namespace: namespace,
+			Labels:    map[string]string{SourceLabel: sourceNS},
+		},
+		Type: corev1.SecretTypeOpaque,
+		Data: map[string][]byte{"token": []byte(token)},
+	}
+}
+
+func namespace(name string, optIn bool) *corev1.Namespace {
+	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}}
+	if optIn {
+		ns.Labels = map[string]string{InjectLabel: "true"}
+	}
+	return ns
+}
+
+func terminating(ns *corev1.Namespace) *corev1.Namespace {
+	ns.Status.Phase = corev1.NamespaceTerminating
+	return ns
+}
+
 func withAnnotation(ns *corev1.Namespace) *corev1.Namespace {
 	ns.Annotations = map[string]string{"note": "changed"}
 	return ns
