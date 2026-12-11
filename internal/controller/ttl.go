@@ -3,6 +3,9 @@ package controller
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -18,12 +21,34 @@ func expiryTime(env *previewv1alpha1.PreviewEnvironment) (*metav1.Time, error) {
 	if env.Spec.TTL == "" {
 		return nil, nil
 	}
-	ttl, err := time.ParseDuration(env.Spec.TTL)
+	ttl, err := parseTTL(env.Spec.TTL)
 	if err != nil {
 		return nil, fmt.Errorf("parsing ttl %q: %w", env.Spec.TTL, err)
 	}
 	expiresAt := metav1.NewTime(env.CreationTimestamp.Add(ttl))
 	return &expiresAt, nil
+}
+
+// longTTL matches TTLs given in whole days or weeks, which
+// time.ParseDuration does not understand.
+var longTTL = regexp.MustCompile(`^(\d+)([dw])$`)
+
+// parseTTL parses a TTL such as "90m", "12h", "3d" or "2w". Preview
+// environments usually live for days, and "72h" for three days gets old fast.
+func parseTTL(s string) (time.Duration, error) {
+	if !strings.HasSuffix(s, "d") && !strings.HasSuffix(s, "w") {
+		return time.ParseDuration(s)
+	}
+	m := longTTL.FindStringSubmatch(s)
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return 0, err
+	}
+	unit := 24 * time.Hour
+	if m[2] == "w" {
+		unit *= 7
+	}
+	return time.Duration(n) * unit, nil
 }
 
 // untilExpiry returns how long to wait before looking at an environment that

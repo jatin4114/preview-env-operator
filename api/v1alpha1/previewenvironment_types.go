@@ -17,7 +17,8 @@ type PreviewEnvironmentSpec struct {
 	Port int32 `json:"port"`
 
 	// TTL is how long the environment lives after it is created, as a Go
-	// duration string such as "24h". Unset means it lives until deleted.
+	// duration string such as "90m" or "24h", or a whole number of days or
+	// weeks such as "3d" or "2w". Unset means it lives until deleted.
 	// +optional
 	TTL string `json:"ttl,omitempty"`
 

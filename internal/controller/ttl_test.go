@@ -72,6 +72,29 @@ func TestReconcileTTL(t *testing.T) {
 	}
 }
 
+func TestParseTTL(t *testing.T) {
+	tests := []struct {
+		in   string
+		want time.Duration
+	}{
+		{in: "90m", want: 90 * time.Minute},
+		{in: "1h30m", want: 90 * time.Minute},
+		{in: "3d", want: 72 * time.Hour},
+		{in: "2w", want: 14 * 24 * time.Hour},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			got, err := parseTTL(tt.in)
+			if err != nil {
+				t.Fatalf("parseTTL(%q) error = %v", tt.in, err)
+			}
+			if got != tt.want {
+				t.Errorf("parseTTL(%q) = %v, want %v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
 func newTestReconciler(t *testing.T, objs ...client.Object) (*PreviewEnvironmentReconciler, client.Client) {
 	t.Helper()
 	scheme := runtime.NewScheme()

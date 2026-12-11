@@ -37,7 +37,8 @@ changing the image, port or env rolls out a new version. Deleting the
 PreviewEnvironment deletes that namespace (a finalizer holds the object until
 the namespace is gone).
 
-`spec.ttl` (a Go duration such as `24h`) counts from creation. The expiry
+`spec.ttl` (a Go duration such as `24h`, or whole days or weeks such as `3d`
+or `2w`) counts from creation. The expiry
 time shows in `status.expiresAt` and the `EXPIRES` column; once it passes, the
 operator sets the phase to `Expired` and deletes the PreviewEnvironment, which
 takes its namespace with it. Without a TTL an environment lives until deleted.
