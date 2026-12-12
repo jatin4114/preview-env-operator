@@ -28,6 +28,10 @@ const envtestBaseDomain = "preview.test"
 // available.
 var k8sClient client.Client
 
+// cachedClient reads through the manager's informer cache, the same client the
+// reconciler uses.
+var cachedClient client.Client
+
 // TestMain starts a real kube-apiserver and etcd with the CRDs installed and
 // runs the reconciler against them. Without KUBEBUILDER_ASSETS (see
 // `make test`) only the unit tests run.
@@ -88,6 +92,7 @@ func startEnvtest() (stop func() error, err error) {
 	if k8sClient, err = client.New(cfg, client.Options{Scheme: scheme}); err != nil {
 		return nil, err
 	}
+	cachedClient = mgr.GetClient()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
