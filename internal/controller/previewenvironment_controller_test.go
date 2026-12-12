@@ -61,10 +61,10 @@ func TestEnvtestCacheSeesNewEnvironment(t *testing.T) {
 	requireEnvtest(t)
 	env := createEnvironment(t, "cache")
 
-	var got previewv1alpha1.PreviewEnvironment
-	if err := cachedClient.Get(t.Context(), client.ObjectKeyFromObject(env), &got); err != nil {
-		t.Fatalf("reading environment from cache: %v", err)
-	}
+	g := NewWithT(t)
+	g.Eventually(func() error {
+		return cachedClient.Get(t.Context(), client.ObjectKeyFromObject(env), &previewv1alpha1.PreviewEnvironment{})
+	}).Should(Succeed())
 }
 
 func TestEnvtestRollsOutSpecChanges(t *testing.T) {
