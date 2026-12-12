@@ -116,4 +116,5 @@ runs the reconciler against them. `setup-envtest` downloads those binaries into
 - [x] TTL based cleanup
 - [x] Secret sync into opted-in namespaces (ported from client-go to controller-runtime)
 - [x] envtest suite against a real API server
-- [ ] CI, Helm chart
+- [x] GitHub Actions CI: lint, envtest suite, generated-file check, build
+- [ ] Helm chart
