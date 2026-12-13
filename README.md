@@ -68,6 +68,16 @@ rollout is under way, and `Degraded` when reconciling fails or the rollout has
 stalled (for example on an image that cannot be pulled). `status.url` holds the
 Ingress URL, or the app's in-cluster address when Ingress is turned off.
 
+## Metrics
+
+The manager serves Prometheus metrics on `:8080/metrics`. Besides the standard
+controller-runtime ones:
+
+| Metric | Type | Meaning |
+|---|---|---|
+| `preview_environments{phase}` | gauge | Environments that exist now, by phase. |
+| `preview_environments_expired_total` | counter | Environments deleted because their TTL ran out. |
+
 ## Secret sync
 
 Preview apps usually need the same few credentials (a registry pull secret, a
@@ -137,4 +147,5 @@ runs the reconciler against them. `setup-envtest` downloads those binaries into
 - [x] GitHub Actions CI: lint, envtest suite, generated-file check, build
 - [x] Multi-arch image published to GHCR on tags
 - [x] End-to-end test on kind, from sample to preview URL
+- [x] Metrics for existing and expired environments
 - [ ] Helm chart

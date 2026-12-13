@@ -223,6 +223,11 @@ func (r *PreviewEnvironmentReconciler) finalize(ctx context.Context, env *previe
 	if err := r.Update(ctx, env); err != nil {
 		return ctrl.Result{}, fmt.Errorf("removing finalizer: %w", err)
 	}
+	// Counted here rather than where the delete is issued: that can run again
+	// on a stale read, while this update succeeds only once per object.
+	if env.Status.Phase == previewv1alpha1.PhaseExpired {
+		expiredTotal.Inc()
+	}
 	return ctrl.Result{}, nil
 }
 

@@ -74,6 +74,11 @@ body=$(curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-
 echo "$body"
 grep -q '^Server name: app-' <<<"$body"
 
+step "Checking the operator's metrics"
+pod=$(kubectl -n "$OPERATOR_NAMESPACE" get pods -l app.kubernetes.io/name=preview-env-operator -o jsonpath='{.items[0].metadata.name}')
+kubectl get --raw "/api/v1/namespaces/$OPERATOR_NAMESPACE/pods/$pod:8080/proxy/metrics" |
+  grep '^preview_environments{phase="Ready"} 1$'
+
 step "Deleting the preview environment"
 kubectl delete previewenvironment pr-42 --timeout=180s
 kubectl wait "namespace/$namespace" --for=delete --timeout=60s
