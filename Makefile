@@ -31,6 +31,10 @@ vet: ## Run go vet.
 test: manifests generate fmt vet setup-envtest ## Run unit tests and the envtest suite.
 	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" go test ./... -coverprofile cover.out
 
+.PHONY: test-e2e
+test-e2e: ## Deploy to a throwaway kind cluster and curl a preview URL.
+	bash hack/e2e/run.sh
+
 ##@ Build
 
 .PHONY: build
@@ -52,6 +56,16 @@ uninstall: manifests ## Remove the CRDs from the cluster in your current kubecon
 .PHONY: docker-build
 docker-build: ## Build the manager image.
 	docker build -t $(IMG) .
+
+##@ Deployment
+
+.PHONY: deploy
+deploy: manifests ## Deploy the CRD, RBAC and operator to the current cluster.
+	kubectl apply -k config/default
+
+.PHONY: undeploy
+undeploy: ## Remove everything `make deploy` created.
+	kubectl delete -k config/default --ignore-not-found
 
 ##@ Tools
 

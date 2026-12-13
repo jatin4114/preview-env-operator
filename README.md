@@ -94,6 +94,18 @@ This started as a plain client-go controller (informers, listers, workqueue)
 and now runs on controller-runtime; [docs/secret-sync.md](docs/secret-sync.md)
 covers what changed in the port.
 
+## Run it on kind
+
+With docker, kind, kubectl and helm installed and port 80 free:
+
+```sh
+KEEP_CLUSTER=1 make test-e2e
+```
+
+This creates a cluster, installs Traefik as the ingress controller, deploys
+the operator, applies the sample and curls its preview URL. Without
+`KEEP_CLUSTER=1` the cluster is deleted afterwards.
+
 ## Images
 
 Pushing a `v*` tag builds the manager for `linux/amd64` and `linux/arm64` and
@@ -124,4 +136,5 @@ runs the reconciler against them. `setup-envtest` downloads those binaries into
 - [x] envtest suite against a real API server
 - [x] GitHub Actions CI: lint, envtest suite, generated-file check, build
 - [x] Multi-arch image published to GHCR on tags
+- [x] End-to-end test on kind, from sample to preview URL
 - [ ] Helm chart

@@ -4,3 +4,4 @@ namePrefix: preview-env-operator-
 resources:
 - ../crd
 - ../rbac
+- ../manager
