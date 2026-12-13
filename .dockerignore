@@ -1,0 +1,8 @@
+# Only what the Dockerfile copies belongs in the build context; bin/ alone
+# holds hundreds of megabytes of envtest binaries.
+*
+!go.mod
+!go.sum
+!api/
+!cmd/
+!internal/

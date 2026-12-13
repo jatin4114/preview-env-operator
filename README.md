@@ -94,6 +94,12 @@ This started as a plain client-go controller (informers, listers, workqueue)
 and now runs on controller-runtime; [docs/secret-sync.md](docs/secret-sync.md)
 covers what changed in the port.
 
+## Images
+
+Pushing a `v*` tag builds the manager for `linux/amd64` and `linux/arm64` and
+publishes it to `ghcr.io/jatin4114/preview-env-operator`, tagged with the
+version. `make docker-build` builds a local image for the current machine.
+
 ## Tests
 
 ```sh
@@ -117,4 +123,5 @@ runs the reconciler against them. `setup-envtest` downloads those binaries into
 - [x] Secret sync into opted-in namespaces (ported from client-go to controller-runtime)
 - [x] envtest suite against a real API server
 - [x] GitHub Actions CI: lint, envtest suite, generated-file check, build
+- [x] Multi-arch image published to GHCR on tags
 - [ ] Helm chart

@@ -1,4 +1,6 @@
-FROM golang:1.26 AS builder
+# The builder always runs on the machine's own architecture and cross-compiles,
+# which is far faster than compiling under emulation.
+FROM --platform=$BUILDPLATFORM golang:1.26 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 
