@@ -23,6 +23,76 @@ The operator should turn that into an isolated namespace with a Deployment,
 Service and Ingress, copy in the shared secrets the app needs, and delete the
 whole thing once the TTL runs out.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    user([kubectl or CI]) -->|creates| pe[PreviewEnvironment]
+    pe --> rec[PreviewEnvironment reconciler]
+    rec --> ns[Namespace preview-ns-name]
+    rec --> dep[Deployment app]
+    rec --> svc[Service app]
+    rec --> ing[Ingress name-ns.domain]
+    rec -->|phase, conditions, expiresAt| pe
+    rec -->|TTL expired: delete| pe
+    src[(preview-secrets namespace)] --> sec[Secret sync reconciler]
+    sec -->|copies annotated Secrets| ns
+    rec -.-> metrics[Prometheus metrics]
+```
+
+The manager runs two reconcilers. The PreviewEnvironment reconciler owns the
+namespace, Deployment, Service and Ingress for each environment and handles its
+TTL. The secret sync reconciler copies Secrets from one source namespace into
+opted-in namespaces.
+
+## Design decisions
+
+- **A finalizer instead of owner references for the namespace.** The namespace
+  is cluster-scoped and the PreviewEnvironment is namespaced, and Kubernetes
+  garbage collection does not follow an owner reference in that direction. The
+  namespace records its owner in an annotation, a Namespace watch maps it back
+  to the PreviewEnvironment, and a finalizer deletes the namespace before the
+  object goes away.
+- **CreateOrUpdate with mutate functions.** The reconciler sets only the fields
+  it owns on the Deployment and Service, so defaults filled in by the API server
+  and changes from other tools are left alone, and an unchanged object is not
+  written again.
+- **Status on the status subresource.** `Ready`, `Progressing` and `Degraded`
+  are computed from the Deployment's rollout state. A status patch is sent only
+  when something changed.
+- **TTL as a requeue, not a cron.** `expiresAt` is set from the creation time,
+  the reconciler requeues for the exact remaining time, and the clock is
+  injected so the expiry logic can be tested without waiting.
+- **Bad input is a terminal error.** An invalid TTL is reported as `Degraded`
+  with reason `InvalidSpec` and is not retried with backoff. The CRD also has a
+  pattern on `spec.ttl` so most bad values are rejected at admission.
+- **Ingress class only when configured.** Setting a class explicitly on every
+  Ingress fights clusters that use a default-class admission policy, so the
+  operator leaves it unset unless `--ingress-class` is given.
+- **Secret sync started on raw client-go.** I wrote it with informers, listers
+  and a rate-limited workqueue first, to see what controller-runtime does for
+  me, then ported it and deleted the raw version.
+  [docs/secret-sync.md](docs/secret-sync.md) has the details.
+
+## What I learned
+
+- **Writing unconditionally is a hot loop.** Every write produces a watch event,
+  so a reconciler that always updates re-triggers itself. I hit this twice: the
+  secret sync updated its own copies endlessly, and a Deployment restarted on
+  every pass because its pod template carried a timestamp that changed each time.
+  The fix in both cases was to compare before writing.
+- **Ownership has direction.** A cluster-scoped object cannot be garbage
+  collected through an owner reference to a namespaced one. Without a finalizer
+  the namespaces were left behind with no error anywhere.
+- **Cached reads lag behind writes.** A client backed by the informer cache may
+  not see an object for a moment after it was created, so tests assert with
+  `Eventually` and do not read straight after a write.
+- **Envtest namespaces linger.** Deleted namespaces stay in `Terminating` in a
+  real API server, so tests generate unique names instead of reusing them.
+- **Parse errors need a nil check.** A regular expression match for a TTL like
+  `1.5d` returned no groups, and indexing the result panicked. A bad value in a
+  spec should become a status condition, never a crash.
+
 ## Try the CRD
 
 ```sh
@@ -149,3 +219,7 @@ runs the reconciler against them. `setup-envtest` downloads those binaries into
 - [x] End-to-end test on kind, from sample to preview URL
 - [x] Metrics for existing and expired environments
 - [ ] Helm chart
+
+The CI workflow, the kind end-to-end test and the image publish are written
+but have not yet completed a run on GitHub, so treat them as unverified until
+the first green run is linked here.
