@@ -1,0 +1,43 @@
+image:
+  repository: ghcr.io/jatin4114/preview-env-operator
+  # Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# Leader election lets you run more than one replica safely.
+leaderElection: true
+
+ingress:
+  # Each preview environment is served at <name>-<namespace>.<baseDomain>.
+  # Leave empty to create no Ingress at all.
+  baseDomain: localtest.me
+  # Ingress class for the preview Ingresses. Empty uses the cluster default.
+  className: ""
+
+# Namespace whose annotated Secrets are copied into every preview namespace.
+secretSourceNamespace: preview-secrets
+
+metrics:
+  # Adds a Service in front of the metrics endpoint.
+  service: true
+  port: 8080
+  # Creates a prometheus-operator ServiceMonitor. Needs its CRDs installed.
+  serviceMonitor: false
+
+serviceAccount:
+  create: true
+  name: ""
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

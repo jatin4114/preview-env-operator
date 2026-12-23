@@ -1,4 +1,5 @@
 IMG ?= preview-env-operator:dev
+CHART ?= charts/preview-env-operator
 
 # Packages controller-gen reads. Listed one by one: a "./..." pattern trips
 # over directories that hold no Go files.
@@ -11,9 +12,11 @@ all: build
 ##@ Development
 
 .PHONY: manifests
-manifests: controller-gen ## Generate CRD manifests into config/crd and the manager ClusterRole into config/rbac.
+manifests: controller-gen ## Generate the CRD and the manager ClusterRole into config/ and copy them into the Helm chart.
 	$(CONTROLLER_GEN) crd paths="$(API_PATHS)" output:crd:artifacts:config=config/crd/bases
 	$(CONTROLLER_GEN) rbac:roleName=manager-role paths="$(RBAC_PATHS)" output:rbac:artifacts:config=config/rbac
+	cp config/crd/bases/*.yaml $(CHART)/crds/
+	cp config/rbac/role.yaml $(CHART)/files/manager-role.yaml
 
 .PHONY: generate
 generate: controller-gen ## Generate DeepCopy methods for the API types.
@@ -58,6 +61,15 @@ docker-build: ## Build the manager image.
 	docker build -t $(IMG) .
 
 ##@ Deployment
+
+.PHONY: helm-lint
+helm-lint: manifests ## Lint the Helm chart and render it with default values.
+	helm lint $(CHART)
+	helm template preview-env-operator $(CHART) > /dev/null
+
+.PHONY: helm-install
+helm-install: manifests ## Install or upgrade the operator with Helm in the current cluster.
+	helm upgrade --install preview-env-operator $(CHART) --namespace preview-env-operator-system --create-namespace
 
 .PHONY: deploy
 deploy: manifests ## Deploy the CRD, RBAC and operator to the current cluster.

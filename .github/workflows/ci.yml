@@ -52,6 +52,16 @@ jobs:
       - name: Fail if generated files are stale
         run: git diff --exit-code
 
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Lint and render the chart
+        run: |
+          helm lint charts/preview-env-operator
+          helm template preview-env-operator charts/preview-env-operator > /dev/null
+
   build:
     runs-on: ubuntu-latest
     steps:

@@ -3,10 +3,25 @@
 A Kubernetes operator that spins up short-lived **preview environments** for a
 branch or pull request, and tears them down again when they expire.
 
-> Work in progress. I'm building this to learn how controllers and operators
-> work under the hood — expect things to move around.
+I built it to learn how controllers and operators work under the hood: it
+started as a raw client-go controller and grew into a controller-runtime
+operator with a CRD, finalizers, TTL cleanup, metrics, an envtest suite and a
+Helm chart.
 
-## Idea
+## Install with Helm
+
+```sh
+helm install preview-env-operator charts/preview-env-operator \
+  --namespace preview-env-operator-system --create-namespace \
+  --set ingress.baseDomain=preview.example.com --set ingress.className=nginx
+```
+
+The chart installs the CRD, RBAC, the manager Deployment and a metrics Service
+(`metrics.serviceMonitor=true` adds a prometheus-operator ServiceMonitor). See
+[values.yaml](charts/preview-env-operator/values.yaml) for every option.
+`make manifests` keeps the chart's CRD and ClusterRole in step with the code.
+
+## Example
 
 ```yaml
 apiVersion: preview.jatin4114.github.io/v1alpha1
@@ -19,7 +34,7 @@ spec:
   ttl: 24h
 ```
 
-The operator should turn that into an isolated namespace with a Deployment,
+The operator turns that into an isolated namespace with a Deployment,
 Service and Ingress, copy in the shared secrets the app needs, and delete the
 whole thing once the TTL runs out.
 
@@ -63,6 +78,11 @@ opted-in namespaces.
 - **TTL as a requeue, not a cron.** `expiresAt` is set from the creation time,
   the reconciler requeues for the exact remaining time, and the clock is
   injected so the expiry logic can be tested without waiting.
+- **Validation at admission with CEL.** The CRD carries CEL rules
+  (`x-kubernetes-validations`), so the API server itself rejects an image with
+  whitespace or an env var name that is not a valid identifier. No webhook,
+  no certificates to manage, and envtest checks the rules against a real API
+  server.
 - **Bad input is a terminal error.** An invalid TTL is reported as `Degraded`
   with reason `InvalidSpec` and is not retried with backoff. The CRD also has a
   pattern on `spec.ttl` so most bad values are rejected at admission.
@@ -218,7 +238,8 @@ runs the reconciler against them. `setup-envtest` downloads those binaries into
 - [x] Multi-arch image published to GHCR on tags
 - [x] End-to-end test on kind, from sample to preview URL
 - [x] Metrics for existing and expired environments
-- [ ] Helm chart
+- [x] Helm chart
+- [x] CEL validation rules on the spec
 
 The CI workflow, the kind end-to-end test and the image publish are written
 but have not yet completed a run on GitHub, so treat them as unverified until

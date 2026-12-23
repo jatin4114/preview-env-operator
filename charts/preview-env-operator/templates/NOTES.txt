@@ -1,0 +1,22 @@
+preview-env-operator is running in {{ .Release.Namespace }}.
+
+Create a preview environment:
+
+  kubectl apply -f - <<YAML
+  apiVersion: preview.jatin4114.github.io/v1alpha1
+  kind: PreviewEnvironment
+  metadata:
+    name: pr-42
+  spec:
+    image: ghcr.io/example/app:pr-42
+    port: 8080
+    ttl: 24h
+  YAML
+
+Then watch it come up:
+
+  kubectl get pe -w
+{{- if .Values.ingress.baseDomain }}
+
+It will be served at http://pr-42-<namespace>.{{ .Values.ingress.baseDomain }}
+{{- end }}

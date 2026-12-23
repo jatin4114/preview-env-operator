@@ -1,0 +1,10 @@
+apiVersion: v2
+name: preview-env-operator
+description: A Kubernetes operator that runs short-lived preview environments for branches and pull requests, and deletes them when their TTL runs out.
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+home: https://github.com/jatin4114/preview-env-operator
+sources:
+  - https://github.com/jatin4114/preview-env-operator
+keywords: [operator, preview-environments, pull-requests, kubernetes]
