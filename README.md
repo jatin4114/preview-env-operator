@@ -241,6 +241,6 @@ runs the reconciler against them. `setup-envtest` downloads those binaries into
 - [x] Helm chart
 - [x] CEL validation rules on the spec
 
-The CI workflow, the kind end-to-end test and the image publish are written
-but have not yet completed a run on GitHub, so treat them as unverified until
-the first green run is linked here.
+CI (lint, envtest suite, generated-file check, Helm lint, build and the kind
+end-to-end test) is green on main: [latest verified run](https://github.com/jatin4114/preview-env-operator/actions/runs/51461851117). The v0.2.0
+multi-arch image was published by [this release run](https://github.com/jatin4114/preview-env-operator/actions/runs/51458007486).
