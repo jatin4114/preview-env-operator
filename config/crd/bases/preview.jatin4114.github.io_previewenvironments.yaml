@@ -65,13 +65,22 @@ spec:
                 additionalProperties:
                   type: string
                 description: Env holds extra environment variables for the container.
+                maxProperties: 64
                 type: object
+                x-kubernetes-validations:
+                - message: env names may hold only letters, digits and underscores,
+                    and must not start with a digit
+                  rule: self.all(k, k.matches('^[A-Za-z_][A-Za-z0-9_]*$'))
               image:
                 description: |-
                   Image is the container image to run, usually tagged with the branch or
                   pull request it was built from.
+                maxLength: 512
                 minLength: 1
                 type: string
+                x-kubernetes-validations:
+                - message: image must not contain whitespace
+                  rule: '!self.matches(''\\s'')'
               port:
                 description: Port is the port the container listens on.
                 format: int32

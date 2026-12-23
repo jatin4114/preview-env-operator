@@ -129,6 +129,9 @@ func TestEnvtestRejectsInvalidSpec(t *testing.T) {
 		{name: "empty image", spec: previewv1alpha1.PreviewEnvironmentSpec{Port: 8080}},
 		{name: "port out of range", spec: previewv1alpha1.PreviewEnvironmentSpec{Image: "app:v1", Port: 70000}},
 		{name: "ttl typo", spec: previewv1alpha1.PreviewEnvironmentSpec{Image: "app:v1", Port: 8080, TTL: "two days"}},
+		{name: "image with a space", spec: previewv1alpha1.PreviewEnvironmentSpec{Image: "app: v1", Port: 8080}},
+		{name: "env name with a dash", spec: previewv1alpha1.PreviewEnvironmentSpec{Image: "app:v1", Port: 8080, Env: map[string]string{"API-URL": "x"}}},
+		{name: "env name starting with a digit", spec: previewv1alpha1.PreviewEnvironmentSpec{Image: "app:v1", Port: 8080, Env: map[string]string{"1PASS": "x"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -142,6 +145,22 @@ func TestEnvtestRejectsInvalidSpec(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestEnvtestAcceptsValidEnvNames(t *testing.T) {
+	requireEnvtest(t)
+	env := &previewv1alpha1.PreviewEnvironment{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "default", GenerateName: "valid-env-"},
+		Spec: previewv1alpha1.PreviewEnvironmentSpec{
+			Image: "ghcr.io/example/app:pr-42",
+			Port:  8080,
+			Env:   map[string]string{"API_URL": "x", "_DEBUG": "1", "LOG_LEVEL2": "info"},
+		},
+	}
+	if err := k8sClient.Create(t.Context(), env); err != nil {
+		t.Fatalf("Create() error = %v, want nil", err)
+	}
+	t.Cleanup(func() { removeEnvironment(t, env) })
 }
 
 // createEnvironment creates a PreviewEnvironment in the default namespace and

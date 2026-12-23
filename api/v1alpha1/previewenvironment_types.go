@@ -9,6 +9,8 @@ type PreviewEnvironmentSpec struct {
 	// Image is the container image to run, usually tagged with the branch or
 	// pull request it was built from.
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=512
+	// +kubebuilder:validation:XValidation:rule="!self.matches('\\\\s')",message="image must not contain whitespace"
 	Image string `json:"image"`
 
 	// Port is the port the container listens on.
@@ -24,6 +26,8 @@ type PreviewEnvironmentSpec struct {
 	TTL string `json:"ttl,omitempty"`
 
 	// Env holds extra environment variables for the container.
+	// +kubebuilder:validation:MaxProperties=64
+	// +kubebuilder:validation:XValidation:rule="self.all(k, k.matches('^[A-Za-z_][A-Za-z0-9_]*$'))",message="env names may hold only letters, digits and underscores, and must not start with a digit"
 	// +optional
 	Env map[string]string `json:"env,omitempty"`
 }
